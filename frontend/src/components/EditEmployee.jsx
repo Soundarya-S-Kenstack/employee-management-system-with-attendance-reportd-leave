@@ -21,7 +21,11 @@ function EditEmployee() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const token = sessionStorage.getItem("access_token");
+    const adminToken = sessionStorage.getItem("admin_access_token");
+const employeeToken = sessionStorage.getItem("access_token");
+
+const isAdmin = Boolean(adminToken);
+const token = adminToken || employeeToken;
     const employee = location.state?.employee;
 
     const [userName] = useState("Soundarya");
@@ -47,10 +51,10 @@ function EditEmployee() {
 
     // Redirect if the user is not logged in.
     useEffect(() => {
-        if (!token) {
-            navigate("/login", { replace: true });
-        }
-    }, [token, navigate]);
+    if (!token) {
+        navigate("/login", { replace: true });
+    }
+}, [token, navigate]);
 
     // Load the selected employee's details.
     useEffect(() => {
@@ -117,10 +121,22 @@ function EditEmployee() {
             );
 
             if (response.status === 401) {
-                sessionStorage.removeItem("access_token");
-                navigate("/login", { replace: true });
-                return;
-            }
+
+    if (isAdmin) {
+        sessionStorage.removeItem("admin_access_token");
+        sessionStorage.removeItem("admin_name");
+        sessionStorage.removeItem("admin_email");
+
+        navigate("/admin-login", { replace: true });
+
+    } else {
+        sessionStorage.removeItem("access_token");
+
+        navigate("/login", { replace: true });
+    }
+
+    return;
+}
 
             const data = await response.json();
 
@@ -153,10 +169,9 @@ function EditEmployee() {
 
             {/* Static Sidebar */}
             <Sidebar
-                userName={userName}
-                activePage="manage"
-                onLogout={handleCancel}
-            />
+    userName={sessionStorage.getItem("admin_name") || userName}
+    activePage="manage"
+/>
 
             {/* Main Content */}
             <main className="employee-management-main">

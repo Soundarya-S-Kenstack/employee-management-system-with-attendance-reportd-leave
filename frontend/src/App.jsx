@@ -17,7 +17,12 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import AddEmployee from "./components/AddEmployee";
 import EditEmployee from "./components/EditEmployee";
 import Reports from "./components/Reports";
-
+import AdminLogin from "./components/AdminLogin";
+import UserDashboard from "./components/UserDashboard";
+import UserAttendance from "./components/UserAttendance";
+import UserProfile from "./components/UserProfile";
+import UserLeave from "./components/UserLeave";
+import LeaveManagement from "./components/LeaveManagement";
 
 function App() {
 
@@ -25,93 +30,139 @@ function App() {
 
         <BrowserRouter>
 
-            <Routes>
+            
+<Routes>
 
-                {/* Default Route */}
-                <Route
-                    path="/"
-                    element={<Navigate to="/register" replace />}
-                />
+    {/* Default Route */}
+    <Route
+        path="/"
+        element={<Navigate to="/register" replace />}
+    />
 
-                {/* Registration */}
-                <Route
-                    path="/register"
-                    element={<Register />}
-                />
+    {/* Registration */}
+    <Route path="/register" element={<Register />} />
 
-                {/* Login */}
-                <Route
-                    path="/login"
-                    element={<Login />}
-                />
+    {/* Employee Login */}
+    <Route path="/login" element={<Login />} />
 
-                {/* Employee Dashboard */}
-                <Route
-                    path="/dashboard"
-                    element={
-                        <ProtectedRoute>
-                            <Dashboard />
-                        </ProtectedRoute>
-                    }
-                />
+    {/* Admin Login */}
+    <Route path="/admin-login" element={<AdminLogin />} />
 
-                {/* Employee Management - CRUD */}
-                <Route
-                    path="/employee-management"
-                    element={
-                        <ProtectedRoute>
-                            <EmployeeManagement />
-                        </ProtectedRoute>
-                    }
-                />
+    {/* =========================
+        ADMIN PORTAL
+    ========================= */}
 
-                {/* Attendance Management */}
-                <Route
-                    path="/attendance"
-                    element={
-                        <ProtectedRoute>
-                            <Attendance />
-                        </ProtectedRoute>
-                    }
-                />
+    <Route
+        path="/dashboard"
+        element={
+            <ProtectedRoute role="admin">
+                <Dashboard />
+            </ProtectedRoute>
+        }
+    />
 
-                    {/* Add Employee */}
-                <Route
-                    path="/add-employee"
-                    element={
-                        <ProtectedRoute>
-                            <AddEmployee />
-                        </ProtectedRoute>
-                    }
-                />
+    <Route
+        path="/employee-management"
+        element={
+            <ProtectedRoute role="admin">
+                <EmployeeManagement />
+            </ProtectedRoute>
+        }
+    />
 
-                      {/* Add Employee */}
-                <Route
-                    path="/edit-employee"
-                    element={
-                        <ProtectedRoute>
-                            <EditEmployee />
-                        </ProtectedRoute>
-                    }
-                />
+    <Route
+        path="/attendance"
+        element={
+            <ProtectedRoute role="admin">
+                <Attendance />
+            </ProtectedRoute>
+        }
+    />
 
-                        {/* reports*/}
-                <Route
-                    path="/reports"
-                    element={
-                        <ProtectedRoute>
-                            <Reports />
-                        </ProtectedRoute>
-                    }
-                />
+    <Route
+        path="/add-employee"
+        element={
+            <ProtectedRoute role="admin">
+                <AddEmployee />
+            </ProtectedRoute>
+        }
+    />
 
-                {/* Fallback Route */}
-                <Route
-                    path="*"
-                    element={<Navigate to="/dashboard" replace />}
-                />
+    <Route
+        path="/edit-employee"
+        element={
+            <ProtectedRoute role="admin">
+                <EditEmployee />
+            </ProtectedRoute>
+        }
+    />
 
-            </Routes>
+    <Route
+        path="/reports"
+        element={
+            <ProtectedRoute role="admin">
+                <Reports />
+            </ProtectedRoute>
+        }
+    />
+
+    {/* =========================
+        EMPLOYEE PORTAL
+    ========================= */}
+
+    <Route
+        path="/user-dashboard"
+        element={
+            <ProtectedRoute role="employee">
+                <UserDashboard />
+            </ProtectedRoute>
+        }
+    />
+
+    <Route
+        path="/user-attendance"
+        element={
+            <ProtectedRoute role="employee">
+                <UserAttendance />
+            </ProtectedRoute>
+        }
+    />
+
+    <Route
+        path="/user-profile"
+        element={
+            <ProtectedRoute role="employee">
+                <UserProfile />
+            </ProtectedRoute>
+        }
+    />
+
+    <Route
+    path="/user-leave"
+    element={
+        <ProtectedRoute role="employee">
+            <UserLeave />
+        </ProtectedRoute>
+    }
+/>
+
+<Route
+    path="/leave-management"
+    element={
+        <ProtectedRoute role="admin">
+            <LeaveManagement />
+        </ProtectedRoute>
+    }
+/>
+
+    {/* Fallback Route */}
+    <Route
+        path="*"
+        element={<Navigate to="/login" replace />}
+    />
+
+</Routes>
+
 
         </BrowserRouter>
 

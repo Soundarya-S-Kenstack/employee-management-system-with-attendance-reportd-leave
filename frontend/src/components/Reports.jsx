@@ -15,7 +15,9 @@ const reportOptions = [
     { value: "employee_status", label: "Employee Status" },
     { value: "late_arrival", label: "Late Arrival Report" },
     { value: "absence", label: "Absence Report" },
-    { value: "working_hours", label: "Working Hours Report" }
+    { value: "working_hours", label: "Working Hours Report" },
+    { value: "approved_leave", label: "Approved Leave Report" },
+{ value: "rejected_leave", label: "Rejected Leave Report" }
 ];
 
 function Reports() {
@@ -33,7 +35,11 @@ function Reports() {
 const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 const navigate = useNavigate();
 
-    const token = sessionStorage.getItem("access_token");
+    const adminToken = sessionStorage.getItem("admin_access_token");
+const employeeToken = sessionStorage.getItem("access_token");
+
+const isAdmin = Boolean(adminToken);
+const token = adminToken || employeeToken;
 
     const buildQuery = () => {
         const params = new URLSearchParams({
@@ -51,13 +57,14 @@ const navigate = useNavigate();
 
     
 const generateReport = async () => {
+
     if (fromDate && toDate && fromDate > toDate) {
         setError("From Date cannot be later than To Date.");
         return;
     }
 
     if (!token) {
-        setError("Session expired. Please log in again.");
+        navigate("/login", { replace: true });
         return;
     }
 
@@ -65,6 +72,7 @@ const generateReport = async () => {
     setError("");
 
     try {
+
         const response = await fetch(
             `${API_URL}/reports/data?${buildQuery()}`,
             {
@@ -77,6 +85,21 @@ const generateReport = async () => {
 
         const data = await response.json().catch(() => ({}));
 
+        if (response.status === 401) {
+
+            if (isAdmin) {
+                sessionStorage.removeItem("admin_access_token");
+                sessionStorage.removeItem("admin_name");
+                sessionStorage.removeItem("admin_email");
+                navigate("/admin-login", { replace: true });
+            } else {
+                sessionStorage.removeItem("access_token");
+                navigate("/login", { replace: true });
+            }
+
+            return;
+        }
+
         if (!response.ok) {
             throw new Error(
                 data.detail || `Server error: ${response.status}`
@@ -86,51 +109,85 @@ const generateReport = async () => {
         setRows(data.rows || []);
 
     } catch (err) {
+
         console.error("Report generation error:", err);
         setError(err.message);
         setRows([]);
+
     } finally {
+
         setLoading(false);
+
     }
 };
 
     const downloadReport = async (format) => {
-        if (fromDate && toDate && fromDate > toDate) {
-            setError("From Date cannot be later than To Date.");
+
+    if (fromDate && toDate && fromDate > toDate) {
+        setError("From Date cannot be later than To Date.");
+        return;
+    }
+
+    if (!token) {
+        navigate("/login", { replace: true });
+        return;
+    }
+
+    setError("");
+
+    try {
+
+        const response = await fetch(
+            `${API_URL}/reports/export?${buildQuery()}&format=${format}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        if (response.status === 401) {
+
+            if (isAdmin) {
+                sessionStorage.removeItem("admin_access_token");
+                sessionStorage.removeItem("admin_name");
+                sessionStorage.removeItem("admin_email");
+                navigate("/admin-login", { replace: true });
+            } else {
+                sessionStorage.removeItem("access_token");
+                navigate("/login", { replace: true });
+            }
+
             return;
         }
 
-        setError("");
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
 
-        try {
-            const response = await fetch(
-                `${API_URL}/reports/export?${buildQuery()}&format=${format}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+            throw new Error(
+                data.detail || "Unable to download report."
             );
-
-            if (!response.ok) {
-                throw new Error("Unable to download report.");
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement("a");
-
-            link.href = url;
-            link.download = `employee-report.${format}`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            window.URL.revokeObjectURL(url);
-        } catch (err) {
-            setError(err.message);
         }
-    };
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = `employee-report.${format}`;
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        window.URL.revokeObjectURL(url);
+
+    } catch (err) {
+
+        setError(err.message);
+
+    }
+};
 
     const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
 
@@ -144,56 +201,106 @@ const generateReport = async () => {
         setError("");
     };
 
-    useEffect(() => {
-    const fetchUser = async () => {
-        try {
-            const token = sessionStorage.getItem("access_token");
+    // Fetch logged-in account details.
+useEffect(() => {
 
-            const response = await fetch(`${API_URL}/auth/me`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
+    if (!token) {
+        navigate("/login", { replace: true });
+        return;
+    }
+
+    const fetchUser = async () => {
+
+        try {
+
+            const profileEndpoint = isAdmin
+                ? "/admin/auth/me"
+                : "/auth/me";
+
+            const response = await fetch(
+                `${API_URL}${profileEndpoint}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
                 }
-            });
+            );
 
             if (response.status === 401) {
-                sessionStorage.removeItem("access_token");
-                navigate("/login");
+
+                if (isAdmin) {
+                    sessionStorage.removeItem("admin_access_token");
+                    sessionStorage.removeItem("admin_name");
+                    sessionStorage.removeItem("admin_email");
+                    navigate("/admin-login", { replace: true });
+                } else {
+                    sessionStorage.removeItem("access_token");
+                    navigate("/login", { replace: true });
+                }
+
                 return;
             }
 
             if (!response.ok) {
-                throw new Error("Failed to fetch user details");
+                throw new Error("Failed to fetch account details.");
             }
 
             const data = await response.json();
             setUser(data);
 
         } catch (error) {
-            console.error("Error fetching user:", error);
+
+            console.error("Error fetching account:", error);
+
         }
+
     };
 
     fetchUser();
-}, [navigate]);
+
+}, [token, isAdmin, navigate]);
 
 const handleLogout = async () => {
-    try {
-        const token = sessionStorage.getItem("access_token");
 
-        await fetch(`${API_URL}/logout`, {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        });
+    // Administrator logout.
+    if (isAdmin) {
+
+        sessionStorage.removeItem("admin_access_token");
+        sessionStorage.removeItem("admin_name");
+        sessionStorage.removeItem("admin_email");
+
+        setShowLogoutConfirm(false);
+        navigate("/admin-login", { replace: true });
+
+        return;
+    }
+
+    // Employee logout.
+    try {
+
+        if (token) {
+
+            await fetch(`${API_URL}/logout`, {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            });
+
+        }
+
     } catch (error) {
+
         console.error("Logout error:", error);
+
     } finally {
+
         sessionStorage.removeItem("access_token");
-        navigate("/login");
+        setShowLogoutConfirm(false);
+        navigate("/login", { replace: true });
+
     }
 };
-
     return (
        <div className="reports-layout">
             <Sidebar activePage="reports" />
@@ -242,11 +349,16 @@ const handleLogout = async () => {
                                     setRows([]);
                                 }}
                             >
-                                {reportOptions.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                        {option.label}
-                                    </option>
-                                ))}
+                                {reportOptions
+    .filter((option) =>
+        isAdmin ||
+        !["approved_leave", "rejected_leave"].includes(option.value)
+    )
+    .map((option) => (
+        <option key={option.value} value={option.value}>
+            {option.label}
+        </option>
+    ))}
                             </select>
                         </div>
 
@@ -328,7 +440,13 @@ const handleLogout = async () => {
                 <div className="reports-table-card">
                     <div className="reports-table-header">
                         <div>
-                            <h3>Report Results</h3>
+                            <h3>
+    {reportType === "approved_leave"
+        ? "Approved Leave Records"
+        : reportType === "rejected_leave"
+        ? "Rejected Leave Records"
+        : "Report Results"}
+</h3>
                             <p>{rows.length} records found</p>
                         </div>
 

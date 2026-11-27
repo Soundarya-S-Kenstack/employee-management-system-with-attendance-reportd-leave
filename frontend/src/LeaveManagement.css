@@ -1,0 +1,677 @@
+
+/* =================================
+   ADMIN LEAVE MANAGEMENT
+================================= */
+
+.admin-leave-main {
+    flex: 1;
+    min-width: 0;
+    padding: 30px;
+    background: #f8fafc;
+    min-height: 100vh;
+}
+
+.admin-leave-header {
+    margin-bottom: 25px;
+}
+
+.admin-leave-header h1 {
+    margin: 0 0 7px;
+    color: #1e293b;
+    font-size: 26px;
+}
+
+.admin-leave-header p {
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.admin-leave-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 25px;
+}
+
+.admin-leave-card {
+    padding: 22px;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 11px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.admin-leave-card span {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.admin-leave-card h2 {
+    margin: 12px 0 0;
+    color: #1e293b;
+    font-size: 29px;
+}
+
+.admin-leave-panel {
+    padding: 24px;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 11px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.admin-leave-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 22px;
+}
+
+.admin-leave-toolbar h2 {
+    margin: 0 0 6px;
+    color: #1e293b;
+    font-size: 19px;
+}
+
+.admin-leave-toolbar p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.admin-leave-filters {
+    display: flex;
+    gap: 10px;
+}
+
+.admin-leave-filters select {
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: white;
+    color: #334155;
+}
+
+.admin-leave-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.admin-leave-table {
+    width: 100%;
+    min-width: 1100px;
+    border-collapse: collapse;
+}
+
+.admin-leave-table th,
+.admin-leave-table td {
+    padding: 14px 11px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+    font-size: 12px;
+    vertical-align: middle;
+}
+
+.admin-leave-table th {
+    background: #f8fafc;
+    color: #475569;
+    font-weight: 600;
+}
+
+.admin-leave-table td {
+    color: #334155;
+}
+
+.admin-leave-email {
+    display: block;
+    margin-top: 4px;
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.admin-leave-reason {
+    max-width: 190px;
+    white-space: normal;
+    line-height: 1.5;
+}
+
+.admin-leave-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.admin-leave-pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.admin-leave-approved {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.admin-leave-rejected {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.admin-leave-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.admin-leave-actions button {
+    min-width: 75px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-leave-approve {
+    background: #16a34a;
+}
+
+.admin-leave-approve:hover {
+    background: #15803d;
+}
+
+.admin-leave-reject {
+    background: #dc2626;
+}
+
+.admin-leave-reject:hover {
+    background: #b91c1c;
+}
+
+.admin-leave-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.admin-leave-reviewed {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.admin-leave-empty {
+    padding: 35px !important;
+    text-align: center !important;
+    color: #94a3b8 !important;
+}
+
+.admin-leave-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 16px;
+    margin-bottom: 18px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.admin-leave-alert button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.admin-leave-alert-success {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+}
+
+.admin-leave-alert-error {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+}
+
+
+/* =====================================
+   ADMIN LEAVE MANAGEMENT PAGE LAYOUT
+===================================== */
+
+.dashboard-layout {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    width: 100%;
+    min-height: 100vh;
+    background: #f4f6fb;
+}
+
+/* Admin Sidebar */
+
+.dashboard-layout > .sidebar {
+    width: 245px;
+    min-width: 245px;
+    min-height: 100vh;
+    height: auto;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+/* Main Leave Content */
+
+.admin-leave-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 100vh;
+    padding: 30px;
+    box-sizing: border-box;
+    background: #f4f6fb;
+    overflow-x: auto;
+}
+
+/* Page Heading */
+
+.admin-leave-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.admin-leave-header h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    color: #172554;
+}
+
+.admin-leave-header p {
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+/* Summary Cards */
+
+.admin-leave-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 25px;
+}
+
+.admin-leave-card {
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.admin-leave-card span {
+    color: #64748b;
+    font-size: 14px;
+}
+
+.admin-leave-card h2 {
+    margin: 12px 0 0;
+    color: #172554;
+    font-size: 28px;
+}
+
+/* Leave Requests Panel */
+
+.admin-leave-panel {
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.admin-leave-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.admin-leave-toolbar h2 {
+    margin: 0 0 6px;
+    color: #172554;
+    font-size: 19px;
+}
+
+.admin-leave-toolbar p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.admin-leave-filters {
+    display: flex;
+    gap: 10px;
+}
+
+.admin-leave-filters select {
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #172554;
+    outline: none;
+}
+
+/* Table */
+
+.admin-leave-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.admin-leave-table {
+    width: 100%;
+    min-width: 950px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.admin-leave-table th {
+    padding: 14px 12px;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.admin-leave-table td {
+    padding: 14px 12px;
+    color: #334155;
+    font-size: 13px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.admin-leave-email {
+    display: block;
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.admin-leave-reason {
+    max-width: 180px;
+    overflow-wrap: anywhere;
+}
+
+/* Status */
+
+.admin-leave-status {
+    display: inline-block;
+    padding: 6px 11px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.admin-leave-pending {
+    color: #b45309;
+    background: #fef3c7;
+}
+
+.admin-leave-approved {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.admin-leave-rejected {
+    color: #b91c1c;
+    background: #fee2e2;
+}
+
+/* Approve and Reject Buttons */
+
+.admin-leave-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 95px;
+}
+
+.admin-leave-actions button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-leave-approve {
+    background: #16a34a;
+}
+
+.admin-leave-approve:hover {
+    background: #15803d;
+}
+
+.admin-leave-reject {
+    background: #dc2626;
+}
+
+.admin-leave-reject:hover {
+    background: #b91c1c;
+}
+
+.admin-leave-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.admin-leave-reviewed {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.admin-leave-empty {
+    padding: 30px !important;
+    text-align: center;
+    color: #64748b !important;
+}
+
+/* Success and Error Messages */
+
+.admin-leave-alert {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 13px 16px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.admin-leave-alert-success {
+    color: #166534;
+    background: #dcfce7;
+    border: 1px solid #86efac;
+}
+
+.admin-leave-alert-error {
+    color: #991b1b;
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+}
+
+.admin-leave-alert button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+/* Rejection Reason Popup */
+
+.leave-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    z-index: 10000;
+}
+
+.leave-reject-modal {
+    width: 450px;
+    max-width: 100%;
+    background: #ffffff;
+    padding: 28px;
+    border-radius: 12px;
+    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.2);
+}
+
+.leave-reject-modal h2 {
+    margin: 0 0 10px;
+    color: #172554;
+    font-size: 22px;
+}
+
+.leave-reject-modal p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+}
+
+.leave-reject-modal label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 8px;
+}
+
+.leave-reject-modal textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+    outline: none;
+}
+
+.leave-reject-modal textarea:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.leave-reject-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.leave-reject-modal-actions button {
+    padding: 11px 18px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.leave-modal-cancel {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.leave-modal-confirm {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.leave-reject-modal-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Responsive */
+
+@media (max-width: 1000px) {
+    .admin-leave-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .dashboard-layout {
+        flex-direction: column;
+    }
+
+    .dashboard-layout > .sidebar {
+        width: 100%;
+        min-width: 0;
+        min-height: auto;
+    }
+
+    .admin-leave-main {
+        width: 100%;
+        padding: 18px;
+    }
+
+    .admin-leave-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-leave-panel {
+        padding: 15px;
+    }
+}
+
+
+@media (max-width: 1000px) {
+    .admin-leave-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-leave-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 600px) {
+    .admin-leave-main {
+        padding: 18px;
+    }
+
+    .admin-leave-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-leave-panel {
+        padding: 15px;
+    }
+
+    .admin-leave-filters {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+}

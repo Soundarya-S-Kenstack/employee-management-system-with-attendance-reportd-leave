@@ -21,7 +21,11 @@ function EmployeeManagement() {
 
     const navigate = useNavigate();
 
-    const token = sessionStorage.getItem("access_token");
+    const adminToken = sessionStorage.getItem("admin_access_token");
+const employeeToken = sessionStorage.getItem("access_token");
+
+const isAdmin = Boolean(adminToken);
+const token = adminToken || employeeToken;
 
     const [userName, setUserName] = useState("Soundarya");
     const [employees, setEmployees] = useState([]);
@@ -59,130 +63,186 @@ function EmployeeManagement() {
 
     const location = useLocation();
 
-    // Redirect to login if user is not authenticated.
-    useEffect(() => {
 
-        if (!token) {
-            navigate("/login", { replace: true });
-        }
+// Redirect to the appropriate login page if not authenticated.
+useEffect(() => {
 
-    }, [token, navigate]);
+    if (!token) {
+
+        navigate("/login", { replace: true });
+
+    }
+
+}, [token, navigate]);
 
 
-    // Fetch logged-in user details.
-    useEffect(() => {
+// Fetch logged-in account details.
+useEffect(() => {
 
-        if (!token) return;
+    if (!token) return;
 
-        const fetchUser = async () => {
+    const fetchUser = async () => {
 
-            try {
+        try {
 
-                const response = await fetch(`${API_URL}/auth/me`, {
+            // Use the correct profile endpoint based on account role.
+            const profileEndpoint = isAdmin
+                ? "/admin/auth/me"
+                : "/auth/me";
+
+            const response = await fetch(
+                `${API_URL}${profileEndpoint}`,
+                {
                     headers: {
                         Authorization: `Bearer ${token}`
                     }
-                });
+                }
+            );
 
-                if (response.status === 401) {
+            if (response.status === 401) {
+
+                if (isAdmin) {
+
+                    sessionStorage.removeItem("admin_access_token");
+                    sessionStorage.removeItem("admin_name");
+                    sessionStorage.removeItem("admin_email");
+
+                    navigate("/admin-login", { replace: true });
+
+                } else {
+
                     sessionStorage.removeItem("access_token");
+
                     navigate("/login", { replace: true });
-                    return;
+
                 }
 
-                if (response.ok) {
-                    const data = await response.json();
-                    setUserName(data.full_name || "Soundarya");
-                }
-
-            } catch (err) {
-                console.error("Unable to fetch user details:", err);
+                return;
             }
 
-        };
+            if (!response.ok) {
+                throw new Error("Unable to fetch account details.");
+            }
 
-        fetchUser();
+            const data = await response.json();
 
-    }, [token, navigate]);
+            setUserName(
+                data.full_name ||
+                data.name ||
+                "Soundarya"
+            );
 
-    useEffect(() => {
+        } catch (err) {
+
+            console.error("Unable to fetch account details:", err);
+
+        }
+
+    };
+
+    fetchUser();
+
+}, [token, isAdmin, navigate]);
+
+
+// Display success message received from another page.
+useEffect(() => {
 
     if (location.state?.success) {
+
         setSuccess(location.state.success);
 
         navigate(location.pathname, {
             replace: true,
             state: null
         });
+
     }
 
 }, [location, navigate]);
 
 
-    // Fetch employees whenever search, filters or page changes.
-    useEffect(() => {
+// Fetch employees whenever search, filters or page changes.
+useEffect(() => {
 
-        if (!token) return;
+    if (!token) return;
 
-        const fetchEmployees = async () => {
+    const fetchEmployees = async () => {
 
-            setLoading(true);
-            setError("");
+        setLoading(true);
+        setError("");
 
-            try {
+        try {
 
-                const params = new URLSearchParams({
-                    search,
-                    department,
-                    status,
-                    page: String(page),
-                    page_size: "5"
-                });
+            const params = new URLSearchParams({
+                search,
+                department,
+                status,
+                page: String(page),
+                page_size: "5"
+            });
 
-                const response = await fetch(
-                    `${API_URL}/employees?${params.toString()}`,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${token}`
-                        }
+            const response = await fetch(
+                `${API_URL}/employees?${params.toString()}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`
                     }
-                );
+                }
+            );
 
-                if (response.status === 401) {
+            // Handle expired or invalid authentication.
+            if (response.status === 401) {
+
+                if (isAdmin) {
+
+                    sessionStorage.removeItem("admin_access_token");
+                    sessionStorage.removeItem("admin_name");
+                    sessionStorage.removeItem("admin_email");
+
+                    navigate("/admin-login", { replace: true });
+
+                } else {
+
                     sessionStorage.removeItem("access_token");
+
                     navigate("/login", { replace: true });
-                    return;
+
                 }
 
-                const data = await response.json();
+                return;
+            }
 
-                if (!response.ok) {
-                    throw new Error(
-                        data.detail || "Unable to load employees."
-                    );
-                }
+            const data = await response.json();
 
-                setEmployees(data.items || []);
-                setDepartments(data.departments || []);
-                setTotalEmployees(data.total || 0);
-                setTotalPages(Math.max(data.total_pages || 1, 1));
+            if (!response.ok) {
 
-            } catch (err) {
-
-                setError(err.message || "Something went wrong.");
-
-            } finally {
-
-                setLoading(false);
+                throw new Error(
+                    data.detail || "Unable to load employees."
+                );
 
             }
 
-        };
+            setEmployees(data.items || []);
+            setDepartments(data.departments || []);
+            setTotalEmployees(data.total || 0);
+            setTotalPages(Math.max(data.total_pages || 1, 1));
 
-        fetchEmployees();
+        } catch (err) {
 
-    }, [token, search, department, status, page, navigate]);
+            setError(err.message || "Something went wrong.");
 
+        } finally {
+
+            setLoading(false);
+
+        }
+
+    };
+
+    fetchEmployees();
+
+}, [token, isAdmin, search, department, status, page, navigate]);
 
    const handleAddEmployee = () => {
     navigate("/add-employee");

@@ -1,12 +1,12 @@
 
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import "../App.css";
 
 function Login() {
     const navigate = useNavigate();
-    const location = useLocation();
+   
 
     const {
         register,
@@ -53,17 +53,28 @@ if (!result.access_token) {
     throw new Error("Login succeeded, but access token was not received.");
 }
 
+// Store employee authentication token
 sessionStorage.setItem("access_token", result.access_token);
 
-console.log("Login token saved:", !!sessionStorage.getItem("access_token"));
+// Remove any previous administrator session
+sessionStorage.removeItem("admin_access_token");
+
+// Store employee details if returned by the backend
+if (result.full_name) {
+    sessionStorage.setItem("user_name", result.full_name);
+}
+
+console.log("Employee login token saved:",
+    !!sessionStorage.getItem("access_token")
+);
 
         // Show success alert
         setShowSuccess(true);
 
         // Navigate to dashboard after 2 seconds
-        setTimeout(() => {
-            navigate("/dashboard");
-        }, 2000);
+       setTimeout(() => {
+    navigate("/user-dashboard");
+}, 2000);
 
     } catch (error) {
         setMessage(error.message);
@@ -181,7 +192,10 @@ return (
                     Don't have an account?
                     <Link to="/register">Register</Link>
                 </p>
-
+<p className="admin-login-link">
+    Are you an administrator?{" "}
+    <Link to="/admin-login">Admin Login</Link>
+</p>
             </form>
 
         </div>

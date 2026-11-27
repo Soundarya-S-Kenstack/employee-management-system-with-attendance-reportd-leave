@@ -1,5 +1,6 @@
 
 from routers.reports import router as reports_router
+import calendar
 
 from fastapi import (
     FastAPI,
@@ -7,6 +8,9 @@ from fastapi import (
     HTTPException,
     Query
 )
+
+from pydantic import BaseModel
+from typing import Optional
 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -21,20 +25,25 @@ from zoneinfo import ZoneInfo
 from math import ceil
 
 from database import get_db
-from models import User, Employee, Attendance, Holiday
+from models import User, Employee, Attendance, Holiday, Admin, LeaveRequest
 
 from schemas import (
     RegisterSchema,
     LoginSchema,
     EmployeeCreateSchema,
-    AttendanceCreateSchema
+    AttendanceCreateSchema,
+    EmployeeProfileUpdateSchema,
+    LeaveRequestCreateSchema,
+    LeaveStatusUpdateSchema
 )
 
 from auth import (
     hash_password,
     verify_password,
     create_access_token,
-    verify_access_token
+    verify_access_token,
+    create_admin_access_token,
+    verify_admin_access_token
 )
 
 from attendance_scheduler import (
@@ -42,9 +51,15 @@ from attendance_scheduler import (
     stop_attendance_scheduler
 )
 
-app = FastAPI()
+class EmployeeProfileUpdateSchema(BaseModel):
+    first_name: str
+    last_name: str = ""
+    mobile: str
+    gender: Optional[str] = None
+    date_of_birth: Optional[Date] = None
+    address: Optional[str] = None
 
-app.include_router(reports_router)
+app = FastAPI()
 
 # --------------------------------------------------
 # CORS CONFIGURATION
@@ -65,12 +80,14 @@ security = HTTPBearer()
 # --------------------------------------------------
 
 def employee_response(emp):
-
     return {
         "employee_id": emp.employee_id,
         "full_name": emp.full_name,
         "email": emp.email,
         "mobile": emp.mobile,
+        "gender": emp.gender,
+        "date_of_birth": emp.date_of_birth,
+        "address": emp.address,
         "department": emp.department,
         "designation": emp.designation,
         "joining_date": emp.joining_date,
@@ -242,6 +259,7 @@ def login_user(
         "email": user.email
     }
 
+
 # --------------------------------------------------
 # AUTHENTICATION - GET LOGGED-IN USER
 # --------------------------------------------------
@@ -256,7 +274,6 @@ def get_current_user(
     user_id = verify_access_token(token)
 
     if user_id is None:
-
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired session. Please login again."
@@ -267,7 +284,6 @@ def get_current_user(
     ).first()
 
     if not user:
-
         raise HTTPException(
             status_code=401,
             detail="User account not found."
@@ -275,24 +291,125 @@ def get_current_user(
 
     return user
 
-app.include_router(
-    reports_router,
-    dependencies=[Depends(get_current_user)]
-)
 
 # --------------------------------------------------
-# GET LOGGED-IN USER DETAILS
+# AUTHENTICATION - GET LOGGED-IN ADMIN
+# --------------------------------------------------
+
+def get_current_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+
+    token = credentials.credentials
+
+    admin_id = verify_admin_access_token(token)
+
+    if admin_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin session. Please login again."
+        )
+
+    admin = db.query(Admin).filter(
+        Admin.admin_id == admin_id
+    ).first()
+
+    if not admin:
+        raise HTTPException(
+            status_code=401,
+            detail="Admin account not found."
+        )
+
+    return admin
+
+
+# --------------------------------------------------
+# AUTHENTICATION - ALLOW EMPLOYEES AND ADMINS
+# --------------------------------------------------
+
+def get_current_account(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+
+    token = credentials.credentials
+
+    # Check admin authentication
+    admin_id = verify_admin_access_token(token)
+
+    if admin_id is not None:
+
+        admin = db.query(Admin).filter(
+            Admin.admin_id == admin_id
+        ).first()
+
+        if not admin:
+            raise HTTPException(
+                status_code=401,
+                detail="Admin account not found."
+            )
+
+        return admin
+
+    # Check employee authentication
+    user_id = verify_access_token(token)
+
+    if user_id is not None:
+
+        user = db.query(User).filter(
+            User.user_id == user_id
+        ).first()
+
+        if not user:
+            raise HTTPException(
+                status_code=401,
+                detail="User account not found."
+            )
+
+        return user
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid or expired session. Please login again."
+    )
+
+
+# --------------------------------------------------
+# REPORTS ROUTER - EMPLOYEE AND ADMIN ACCESS
+# --------------------------------------------------
+
+app.include_router(reports_router)
+
+# --------------------------------------------------
+# ADMIN PROFILE
+# --------------------------------------------------
+
+@app.get("/admin/auth/me")
+def get_logged_in_admin(
+    current_admin: Admin = Depends(get_current_admin)
+):
+    return {
+        "admin_id": current_admin.admin_id,
+        "full_name": current_admin.full_name,
+        "email": current_admin.email,
+        "role": "admin"
+    }
+
+
+# --------------------------------------------------
+# EMPLOYEE PROFILE
 # --------------------------------------------------
 
 @app.get("/auth/me")
 def get_logged_in_user(
     current_user: User = Depends(get_current_user)
 ):
-
     return {
         "user_id": current_user.user_id,
         "full_name": current_user.full_name,
-        "email": current_user.email
+        "email": current_user.email,
+        "role": "employee"
     }
 
 # --------------------------------------------------
@@ -304,7 +421,7 @@ def get_logged_in_user(
 def add_employee(
     data: EmployeeCreateSchema,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_admin: Admin = Depends(get_current_admin)
 ):
     if data.status not in ["Active", "Inactive"]:
         raise HTTPException(
@@ -381,7 +498,7 @@ def get_employees(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_account=Depends(get_current_account)
 ):
     # Exclude permanently deleted employees
     query = db.query(Employee).filter(
@@ -460,7 +577,7 @@ def get_employees(
 @app.get("/employees/recent")
 def get_recent_employees(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_account=Depends(get_current_account)
 ):
     employees = db.query(Employee).filter(
         Employee.is_deleted.is_(False)
@@ -481,7 +598,7 @@ def get_recent_employees(
 @app.get("/dashboard/stats")
 def get_dashboard_stats(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_account=Depends(get_current_account)
 ):
     # Exclude permanently deleted employees
     visible_employees = db.query(Employee).filter(
@@ -536,7 +653,6 @@ def get_dashboard_stats(
         "department_stats": department_stats
     }
 
-
 # --------------------------------------------------
 # UPDATE EMPLOYEE
 # PUT /employees/{employee_id}
@@ -547,7 +663,7 @@ def update_employee(
     employee_id: int,
     data: EmployeeCreateSchema,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_admin: Admin = Depends(get_current_admin)
 ):
     if data.status not in ["Active", "Inactive"]:
         raise HTTPException(
@@ -613,7 +729,7 @@ def update_employee(
 def delete_employee(
     employee_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_admin: Admin = Depends(get_current_admin)
 ):
     employee = db.query(Employee).filter(
         Employee.employee_id == employee_id,
@@ -651,7 +767,7 @@ def delete_employee(
 def permanently_delete_employee(
     employee_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_admin: Admin = Depends(get_current_admin)
 ):
     employee = db.query(Employee).filter(
         Employee.employee_id == employee_id,
@@ -690,7 +806,7 @@ def permanently_delete_employee(
 def save_attendance(
     data: AttendanceCreateSchema,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_admin: Admin = Depends(get_current_admin)
 ):
     valid_statuses = ["Present", "Absent", "Late", "Half Day"]
 
@@ -752,7 +868,7 @@ def save_attendance(
 def get_attendance(
     attendance_date: Date = Query(default=None, alias="date"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_account=Depends(get_current_account)
 ):
     # Get today's date using Indian Standard Time
     today = get_indian_time().date()
@@ -926,6 +1042,110 @@ def is_public_holiday(db: Session, check_date: Date):
     return holiday is not None
 
 
+# --------------------------------------------------
+# LEAVE MANAGEMENT HELPERS
+# --------------------------------------------------
+
+ANNUAL_LEAVE_ENTITLEMENT = 12
+
+
+def count_leave_working_days(db: Session, start_date: Date, end_date: Date):
+    """
+    Count weekdays between two dates.
+    Saturdays, Sundays and Tamil Nadu public holidays are excluded.
+    """
+
+    public_holidays = {
+        item[0]
+        for item in db.query(Holiday.holiday_date).filter(
+            Holiday.holiday_date >= start_date,
+            Holiday.holiday_date <= end_date,
+            Holiday.holiday_type == "Public"
+        ).all()
+    }
+
+    total_days = 0
+    current_date = start_date
+
+    while current_date <= end_date:
+        if (
+            current_date.weekday() < 5
+            and current_date not in public_holidays
+        ):
+            total_days += 1
+
+        current_date += timedelta(days=1)
+
+    return total_days
+
+
+def get_employee_leave_balance(db: Session, employee_id: int, year: int):
+    approved_requests = db.query(LeaveRequest).filter(
+        LeaveRequest.employee_id == employee_id,
+        LeaveRequest.status == "Approved",
+        LeaveRequest.start_date >= Date(year, 1, 1),
+        LeaveRequest.start_date <= Date(year, 12, 31)
+    ).all()
+
+    leave_taken = sum(
+        count_leave_working_days(
+            db,
+            request.start_date,
+            request.end_date
+        )
+        for request in approved_requests
+    )
+
+    leave_balance = max(
+        0,
+        ANNUAL_LEAVE_ENTITLEMENT - leave_taken
+    )
+
+    return {
+        "year": year,
+        "total_leave": ANNUAL_LEAVE_ENTITLEMENT,
+        "leave_taken": leave_taken,
+        "leave_balance": leave_balance
+    }
+
+
+
+def leave_response(db: Session, leave: LeaveRequest, employee: Employee):
+    return {
+        "leave_id": leave.leave_id,
+        "employee_id": employee.employee_id,
+        "employee_name": employee.full_name,
+        "employee_email": employee.email,
+        "department": employee.department,
+
+        "start_date": leave.start_date.isoformat(),
+        "end_date": leave.end_date.isoformat(),
+
+        "reason": leave.reason,
+
+        "leave_days": count_leave_working_days(
+            db,
+            leave.start_date,
+            leave.end_date
+        ),
+
+        "status": leave.status,
+
+        # Admin's rejection reason
+        "rejection_reason": leave.rejection_reason,
+
+        "reviewed_by": leave.reviewed_by,
+        "reviewed_at": (
+            leave.reviewed_at.isoformat()
+            if leave.reviewed_at else None
+        ),
+        "created_at": (
+            leave.created_at.isoformat()
+            if leave.created_at else None
+        )
+    }
+
+
 # ------------------------------------------
 # CALCULATE ATTENDANCE STATUS
 # ------------------------------------------
@@ -1050,3 +1270,705 @@ def start_scheduler():
 @app.on_event("shutdown")
 def stop_scheduler():
     stop_attendance_scheduler()
+
+
+# --------------------------------------------------
+# ADMIN LOGIN - Uses employee.admins
+# --------------------------------------------------
+
+@app.post("/admin/login")
+def login_admin(
+    data: LoginSchema,
+    db: Session = Depends(get_db)
+):
+    login_email = data.email.strip().lower()
+
+    admin = db.query(Admin).filter(
+        func.lower(func.trim(Admin.email)) == login_email
+    ).first()
+
+    if not admin:
+        raise HTTPException(
+            status_code=404,
+            detail="Admin email not found."
+        )
+
+    if not verify_password(data.password, admin.password):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect admin password."
+        )
+
+    token = create_admin_access_token(admin.admin_id)
+
+    return {
+        "message": "Admin login successful.",
+        "access_token": token,
+        "token_type": "bearer",
+        "admin_id": admin.admin_id,
+        "full_name": admin.full_name,
+        "email": admin.email,
+        "role": "admin"
+    }
+
+
+# --------------------------------------------------
+# GET LOGGED-IN EMPLOYEE PROFILE
+# GET /employee/me
+# --------------------------------------------------
+
+@app.get("/employee/me")
+def get_employee_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    employee = db.query(Employee).filter(
+        func.lower(func.trim(Employee.email)) ==
+        func.lower(func.trim(current_user.email)),
+        Employee.is_deleted.is_(False)
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee profile not found."
+        )
+
+    return employee_response(employee)
+
+# --------------------------------------------------
+# UPDATE LOGGED-IN EMPLOYEE PROFILE
+# PUT /employee/me
+# --------------------------------------------------
+
+@app.put("/employee/me")
+def update_employee_profile(
+    data: EmployeeProfileUpdateSchema,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+
+    # Find the employee belonging to the logged-in user
+    employee = db.query(Employee).filter(
+        func.lower(func.trim(Employee.email)) ==
+        func.lower(func.trim(current_user.email)),
+        Employee.is_deleted.is_(False)
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee profile not found."
+        )
+
+    # Validate first name
+    first_name = data.first_name.strip()
+
+    if not first_name:
+        raise HTTPException(
+            status_code=400,
+            detail="First name is required."
+        )
+
+    # Validate mobile number
+    mobile = data.mobile.strip()
+
+    if not mobile.isdigit() or len(mobile) != 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Mobile number must contain exactly 10 digits."
+        )
+
+    # Validate gender
+    if data.gender and data.gender not in ["Male", "Female", "Other"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid gender selection."
+        )
+
+    # Combine first and last name
+    full_name = f"{first_name} {data.last_name.strip()}".strip()
+
+    try:
+        # Update employee personal information
+        employee.full_name = full_name
+        employee.mobile = mobile
+        employee.gender = data.gender
+        employee.date_of_birth = data.date_of_birth
+        employee.address = data.address.strip() if data.address else None
+
+        # Keep the registered user information synchronized.
+        # Email is deliberately NOT changed.
+        current_user.full_name = full_name
+        current_user.mobile = mobile
+
+        db.commit()
+        db.refresh(employee)
+
+        return {
+            "message": "Profile updated successfully.",
+            "employee": employee_response(employee)
+        }
+
+    except Exception as error:
+        db.rollback()
+        print("PROFILE UPDATE ERROR:", str(error))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update employee profile."
+        )
+    
+# --------------------------------------------------
+# GET LOGGED-IN EMPLOYEE MONTHLY ATTENDANCE
+# GET /employee/attendance?year=2026&month=11
+# --------------------------------------------------
+
+@app.get("/employee/attendance")
+def get_employee_attendance(
+    year: int = Query(..., ge=2020, le=2100),
+    month: int = Query(..., ge=1, le=12),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # Find the employee using the authenticated user's email.
+    employee = db.query(Employee).filter(
+        func.lower(func.trim(Employee.email)) ==
+        func.lower(func.trim(current_user.email)),
+        Employee.is_deleted.is_(False)
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee profile not found."
+        )
+
+    today = get_indian_time().date()
+
+    first_day = Date(year, month, 1)
+    last_day = Date(
+        year,
+        month,
+        calendar.monthrange(year, month)[1]
+    )
+
+    # Do not calculate attendance for future dates.
+    end_date = min(last_day, today)
+
+    if first_day > today:
+        return {
+            "employee_id": employee.employee_id,
+            "year": year,
+            "month": month,
+            "attendance_percentage": 0,
+            "total_days": 0,
+            "present": 0,
+            "absent": 0,
+            "half_day": 0,
+            "today_status": "Not Available",
+            "records": []
+        }
+
+    # Fetch only this employee's attendance records.
+    attendance_records = db.query(Attendance).filter(
+        Attendance.employee_id == employee.employee_id,
+        Attendance.attendance_date >= first_day,
+        Attendance.attendance_date <= end_date
+    ).order_by(
+        Attendance.attendance_date
+    ).all()
+
+    attendance_by_date = {
+        record.attendance_date: record
+        for record in attendance_records
+    }
+
+    # Fetch public holidays in the selected month.
+    holidays = db.query(Holiday).filter(
+        Holiday.holiday_date >= first_day,
+        Holiday.holiday_date <= end_date,
+        Holiday.holiday_type == "Public"
+    ).all()
+
+    holiday_dates = {
+        holiday.holiday_date
+        for holiday in holidays
+    }
+
+    records = []
+
+    total_days = 0
+    present_count = 0
+    absent_count = 0
+    half_day_count = 0
+    attendance_credits = 0
+
+    current_date = first_day
+
+    while current_date <= end_date:
+
+        # Exclude Saturday, Sunday, and public holidays.
+        if (
+            current_date.weekday() < 5
+            and current_date not in holiday_dates
+        ):
+            total_days += 1
+
+            attendance = attendance_by_date.get(current_date)
+
+            check_in = (
+                attendance.check_in
+                if attendance else None
+            )
+
+            check_out = (
+                attendance.check_out
+                if attendance else None
+            )
+
+            if attendance:
+                status = attendance.status or "Not Marked"
+
+                # Use the saved status, but apply the existing
+                # half-day rule when a checkout is available.
+                if check_in and check_out:
+                    duration = (
+                        datetime.combine(current_date, check_out)
+                        - datetime.combine(current_date, check_in)
+                    )
+
+                    if duration < timedelta(0):
+                        duration += timedelta(days=1)
+
+                    if duration <= timedelta(hours=4):
+                        status = "Half Day"
+
+                if status in ["Present", "Late"]:
+                    present_count += 1
+                    attendance_credits += 1
+
+                elif status == "Half Day":
+                    half_day_count += 1
+                    attendance_credits += 0.5
+
+                elif status == "Absent":
+                    absent_count += 1
+
+            else:
+                # Missing attendance on a past working day = Absent.
+                if current_date < today:
+                    status = "Absent"
+                    absent_count += 1
+                else:
+                    status = "Not Marked"
+
+            # Calculate working duration.
+            duration_text = None
+
+            if check_in and check_out:
+                duration = (
+                    datetime.combine(current_date, check_out)
+                    - datetime.combine(current_date, check_in)
+                )
+
+                if duration < timedelta(0):
+                    duration += timedelta(days=1)
+
+                total_minutes = int(duration.total_seconds() // 60)
+                hours, minutes = divmod(total_minutes, 60)
+
+                duration_text = f"{hours}h {minutes}m"
+
+            records.append({
+                "attendance_date": current_date.isoformat(),
+                "check_in": str(check_in) if check_in else None,
+                "check_out": str(check_out) if check_out else None,
+                "duration": duration_text,
+                "status": status
+            })
+
+        current_date += timedelta(days=1)
+
+    attendance_percentage = (
+        round((attendance_credits / total_days) * 100, 2)
+        if total_days else 0
+    )
+
+    today_record = attendance_by_date.get(today)
+
+    today_status = (
+        today_record.status
+        if today_record and today_record.status
+        else "Not Marked"
+    )
+
+    if today_record and today_record.check_in:
+        if today_record.check_in.replace(
+            second=0,
+            microsecond=0
+        ) > time(9, 45):
+            today_status = "Late"
+        else:
+            today_status = "Present"
+
+        if today_record.check_out:
+            today_duration = (
+                datetime.combine(today, today_record.check_out)
+                - datetime.combine(today, today_record.check_in)
+            )
+
+            if today_duration < timedelta(0):
+                today_duration += timedelta(days=1)
+
+            if today_duration <= timedelta(hours=4):
+                today_status = "Half Day"
+
+    return {
+        "employee_id": employee.employee_id,
+        "year": year,
+        "month": month,
+        "attendance_percentage": attendance_percentage,
+        "total_days": total_days,
+        "present": present_count,
+        "absent": absent_count,
+        "half_day": half_day_count,
+        "today_status": today_status,
+        "records": records
+    }
+
+
+# --------------------------------------------------
+# EMPLOYEE LEAVE MANAGEMENT
+# --------------------------------------------------
+
+def get_logged_in_employee(current_user: User, db: Session):
+    employee = db.query(Employee).filter(
+        func.lower(func.trim(Employee.email)) ==
+        func.lower(func.trim(current_user.email)),
+        Employee.is_deleted.is_(False)
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee profile not found."
+        )
+
+    return employee
+
+
+# GET EMPLOYEE LEAVE REQUESTS AND BALANCE
+@app.get("/employee/leaves")
+def get_employee_leaves(
+    year: int = Query(default=None, ge=2020, le=2100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    employee = get_logged_in_employee(current_user, db)
+
+    selected_year = year or get_indian_time().year
+
+    requests = db.query(LeaveRequest).filter(
+        LeaveRequest.employee_id == employee.employee_id,
+        LeaveRequest.start_date >= Date(selected_year, 1, 1),
+        LeaveRequest.start_date <= Date(selected_year, 12, 31)
+    ).order_by(
+        LeaveRequest.created_at.desc()
+    ).all()
+
+    balance = get_employee_leave_balance(
+        db,
+        employee.employee_id,
+        selected_year
+    )
+
+    pending_days = sum(
+        count_leave_working_days(
+            db,
+            item.start_date,
+            item.end_date
+        )
+        for item in requests
+        if item.status == "Pending"
+    )
+
+    return {
+        **balance,
+        "pending_days": pending_days,
+        "requests": [
+            leave_response(db, item, employee)
+            for item in requests
+        ]
+    }
+
+
+# SUBMIT EMPLOYEE LEAVE REQUEST
+@app.post("/employee/leaves")
+def create_employee_leave(
+    data: LeaveRequestCreateSchema,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    employee = get_logged_in_employee(current_user, db)
+
+    today = get_indian_time().date()
+
+    if data.end_date < data.start_date:
+        raise HTTPException(
+            status_code=400,
+            detail="End date cannot be before start date."
+        )
+
+    if data.start_date < today:
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot request leave for past dates."
+        )
+
+    if data.start_date.year != data.end_date.year:
+        raise HTTPException(
+            status_code=400,
+            detail="A leave request must be within the same calendar year."
+        )
+
+    reason = data.reason.strip()
+
+    if len(reason) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Please provide a valid leave reason."
+        )
+
+    leave_days = count_leave_working_days(
+        db,
+        data.start_date,
+        data.end_date
+    )
+
+    if leave_days <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="The selected dates contain no working days."
+        )
+
+    # Prevent overlapping pending or approved requests.
+    overlapping_request = db.query(LeaveRequest).filter(
+        LeaveRequest.employee_id == employee.employee_id,
+        LeaveRequest.status.in_(["Pending", "Approved"]),
+        LeaveRequest.start_date <= data.end_date,
+        LeaveRequest.end_date >= data.start_date
+    ).first()
+
+    if overlapping_request:
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a pending or approved request for these dates."
+        )
+
+    new_request = LeaveRequest(
+        employee_id=employee.employee_id,
+        start_date=data.start_date,
+        end_date=data.end_date,
+        reason=reason,
+        status="Pending"
+    )
+
+    try:
+        db.add(new_request)
+        db.commit()
+        db.refresh(new_request)
+
+    except Exception as error:
+        db.rollback()
+        print("LEAVE REQUEST ERROR:", str(error))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to submit leave request."
+        )
+
+    return {
+        "message": "Leave request submitted successfully.",
+        "request": leave_response(db, new_request, employee)
+    }
+
+
+# --------------------------------------------------
+# ADMIN LEAVE MANAGEMENT
+# --------------------------------------------------
+
+# GET ALL EMPLOYEE LEAVE REQUESTS
+@app.get("/admin/leaves")
+def get_all_leave_requests(
+    status: str = Query(default="All"),
+    year: int = Query(default=None, ge=2020, le=2100),
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    selected_year = year or get_indian_time().year
+
+    query = db.query(
+        LeaveRequest,
+        Employee
+    ).join(
+        Employee,
+        LeaveRequest.employee_id == Employee.employee_id
+    ).filter(
+        LeaveRequest.start_date >= Date(selected_year, 1, 1),
+        LeaveRequest.start_date <= Date(selected_year, 12, 31)
+    )
+
+    if status != "All":
+        if status not in ["Pending", "Approved", "Rejected"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid leave status filter."
+            )
+
+        query = query.filter(
+            LeaveRequest.status == status
+        )
+
+    records = query.order_by(
+        LeaveRequest.created_at.desc()
+    ).all()
+
+    requests = [
+        leave_response(db, leave, employee)
+        for leave, employee in records
+    ]
+
+    return {
+        "year": selected_year,
+        "total_requests": len(requests),
+        "pending_requests": sum(
+            1 for item in requests if item["status"] == "Pending"
+        ),
+        "approved_requests": sum(
+            1 for item in requests if item["status"] == "Approved"
+        ),
+        "rejected_requests": sum(
+            1 for item in requests if item["status"] == "Rejected"
+        ),
+        "requests": requests
+    }
+
+
+# APPROVE OR REJECT LEAVE REQUEST
+@app.patch("/admin/leaves/{leave_id}/status")
+def update_leave_status(
+    leave_id: int,
+    data: LeaveStatusUpdateSchema,
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    leave = db.query(LeaveRequest).filter(
+        LeaveRequest.leave_id == leave_id
+    ).first()
+
+    if not leave:
+        raise HTTPException(
+            status_code=404,
+            detail="Leave request not found."
+        )
+
+    if leave.status != "Pending":
+        raise HTTPException(
+            status_code=400,
+            detail="This leave request has already been reviewed."
+        )
+
+    employee = db.query(Employee).filter(
+        Employee.employee_id == leave.employee_id,
+        Employee.is_deleted.is_(False)
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee not found."
+        )
+
+    rejection_reason = None
+
+    if data.status == "Rejected":
+        rejection_reason = (
+            data.rejection_reason.strip()
+            if data.rejection_reason
+            else ""
+        )
+
+        if len(rejection_reason) < 5:
+            raise HTTPException(
+                status_code=400,
+                detail="Please provide a rejection reason of at least 5 characters."
+            )
+
+    if data.status == "Approved":
+
+        overlapping_approved = db.query(LeaveRequest).filter(
+            LeaveRequest.employee_id == leave.employee_id,
+            LeaveRequest.leave_id != leave.leave_id,
+            LeaveRequest.status == "Approved",
+            LeaveRequest.start_date <= leave.end_date,
+            LeaveRequest.end_date >= leave.start_date
+        ).first()
+
+        if overlapping_approved:
+            raise HTTPException(
+                status_code=409,
+                detail="These dates overlap with another approved leave."
+            )
+
+        balance = get_employee_leave_balance(
+            db,
+            leave.employee_id,
+            leave.start_date.year
+        )
+
+        requested_days = count_leave_working_days(
+            db,
+            leave.start_date,
+            leave.end_date
+        )
+
+        if requested_days > balance["leave_balance"]:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Insufficient leave balance. "
+                    f"Available: {balance['leave_balance']} days; "
+                    f"Requested: {requested_days} days."
+                )
+            )
+
+    leave.status = data.status
+    leave.rejection_reason = rejection_reason
+    leave.reviewed_by = current_admin.admin_id
+    leave.reviewed_at = get_indian_time().replace(tzinfo=None)
+
+    try:
+        db.commit()
+        db.refresh(leave)
+
+    except Exception as error:
+        db.rollback()
+        print("LEAVE REVIEW ERROR:", str(error))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update leave request."
+        )
+
+    updated_balance = get_employee_leave_balance(
+        db,
+        leave.employee_id,
+        leave.start_date.year
+    )
+
+    return {
+        "message": f"Leave request {data.status.lower()} successfully.",
+        "request": leave_response(db, leave, employee),
+        "leave_balance": updated_balance
+    }

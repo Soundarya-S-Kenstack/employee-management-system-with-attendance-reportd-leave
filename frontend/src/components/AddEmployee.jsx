@@ -20,8 +20,10 @@ const initialFormData = {
 function AddEmployee() {
 
     const navigate = useNavigate();
-    const token = sessionStorage.getItem("access_token");
+    const adminToken = sessionStorage.getItem("admin_access_token");
+const token = adminToken;
 
+const isAdmin = Boolean(adminToken);
     const [userName, setUserName] = useState("Soundarya");
     const [formData, setFormData] = useState(initialFormData);
     const [saving, setSaving] = useState(false);
@@ -29,38 +31,43 @@ function AddEmployee() {
 
     useEffect(() => {
 
-        if (!token) {
-            navigate("/login", { replace: true });
-            return;
-        }
+    if (!isAdmin || !token) {
+        navigate("/admin-login", { replace: true });
+        return;
+    }
 
-        const fetchUser = async () => {
-            try {
-                const response = await fetch(`${API_URL}/auth/me`, {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                });
-
-                if (response.status === 401) {
-                    sessionStorage.removeItem("access_token");
-                    navigate("/login", { replace: true });
-                    return;
+    const fetchUser = async () => {
+        try {
+            const response = await fetch(`${API_URL}/admin/auth/me`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
                 }
+            });
 
-                if (response.ok) {
-                    const data = await response.json();
-                    setUserName(data.full_name || "Soundarya");
-                }
+            if (response.status === 401) {
+                sessionStorage.removeItem("admin_access_token");
+                sessionStorage.removeItem("admin_name");
+                sessionStorage.removeItem("admin_email");
 
-            } catch (err) {
-                console.error("Unable to fetch user:", err);
+                navigate("/admin-login", { replace: true });
+                return;
             }
-        };
 
-        fetchUser();
+            if (!response.ok) {
+                throw new Error("Unable to fetch administrator details.");
+            }
 
-    }, [token, navigate]);
+            const data = await response.json();
+            setUserName(data.full_name || "Admin");
+
+        } catch (err) {
+            console.error("Unable to fetch administrator:", err);
+        }
+    };
+
+    fetchUser();
+
+}, [token, isAdmin, navigate]);
 
 
     const handleInputChange = (event) => {
@@ -103,10 +110,13 @@ function AddEmployee() {
             });
 
             if (response.status === 401) {
-                sessionStorage.removeItem("access_token");
-                navigate("/login", { replace: true });
-                return;
-            }
+    sessionStorage.removeItem("admin_access_token");
+    sessionStorage.removeItem("admin_name");
+    sessionStorage.removeItem("admin_email");
+
+    navigate("/admin-login", { replace: true });
+    return;
+}
 
             const data = await response.json();
 if (!response.ok) {
@@ -152,18 +162,20 @@ navigate("/employee-management", {
         }
 
     };
-
+    
+if (!isAdmin || !token) {
+    return null;
+}
 
     return (
 
         <div className="dashboard-container">
 
             {/* Static Sidebar */}
-            <Sidebar
-                userName={userName}
-                activePage="manage"
-                onLogout={handleLogout}
-            />
+      <Sidebar
+    userName={userName}
+    activePage="manage"
+/>
 
             {/* Main Content */}
             <main className="employee-management-main">

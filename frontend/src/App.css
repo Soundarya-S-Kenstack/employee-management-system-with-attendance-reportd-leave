@@ -365,6 +365,23 @@ body {
     color: #1e293b !important;
 }
 
+.admin-login-link {
+    text-align: center;
+    margin-top: 12px;
+    font-size: 14px;
+    color: #555;
+}
+
+.admin-login-link a {
+    color: #2563eb;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.admin-login-link a:hover {
+    text-decoration: underline;
+}
+
 /* =========================================
    SLIDE-IN ANIMATION
 ========================================= */

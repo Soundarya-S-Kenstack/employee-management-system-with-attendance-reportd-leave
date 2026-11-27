@@ -35,6 +35,11 @@ const formatTime = (time) => {
 
 function Attendance() {
     const navigate = useNavigate();
+    const adminToken = sessionStorage.getItem("admin_access_token");
+const employeeToken = sessionStorage.getItem("access_token");
+
+const isAdmin = Boolean(adminToken);
+const token = adminToken || employeeToken;
 
     const [user, setUser] = useState(null);
     const [selectedDate, setSelectedDate] = useState(getTodayDate());
@@ -45,50 +50,80 @@ function Attendance() {
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     
 
-    // Fetch logged-in user details
-    useEffect(() => {
-        const fetchLoggedInUser = async () => {
-            const token = sessionStorage.getItem("access_token");
+    // Fetch logged-in account details.
+useEffect(() => {
 
-            if (!token) {
-                navigate("/login", { replace: true });
-                return;
-            }
+    if (!token) {
+        navigate("/login", { replace: true });
+        return;
+    }
 
-            try {
-                const response = await fetch(`${API_URL}/auth/me`, {
+    const fetchLoggedInUser = async () => {
+
+        try {
+
+            const profileEndpoint = isAdmin
+                ? "/admin/auth/me"
+                : "/auth/me";
+
+            const response = await fetch(
+                `${API_URL}${profileEndpoint}`,
+                {
                     method: "GET",
                     headers: {
                         Authorization: `Bearer ${token}`
                     }
-                });
+                }
+            );
 
-                if (response.status === 401) {
+            if (response.status === 401) {
+
+                if (isAdmin) {
+                    sessionStorage.removeItem("admin_access_token");
+                    sessionStorage.removeItem("admin_name");
+                    sessionStorage.removeItem("admin_email");
+                    navigate("/admin-login", { replace: true });
+                } else {
                     sessionStorage.removeItem("access_token");
                     navigate("/login", { replace: true });
-                    return;
                 }
 
-                if (!response.ok) {
-                    throw new Error("Unable to fetch user details.");
-                }
-
-                const result = await response.json();
-                setUser(result);
-
-            } catch (error) {
-                console.error("User details error:", error);
+                return;
             }
-        };
 
-        fetchLoggedInUser();
-    }, [navigate]);
+            if (!response.ok) {
+                throw new Error("Unable to fetch account details.");
+            }
+
+            const result = await response.json();
+            setUser(result);
+
+        } catch (error) {
+            console.error("User details error:", error);
+        }
+
+    };
+
+    fetchLoggedInUser();
+
+}, [token, isAdmin, navigate]);
 
     // Logout and update attendance in the backend
 
+// Logout and update attendance only for employees.
 const handleLogout = async () => {
 
-    const token = sessionStorage.getItem("access_token");
+    if (isAdmin) {
+
+        sessionStorage.removeItem("admin_access_token");
+        sessionStorage.removeItem("admin_name");
+        sessionStorage.removeItem("admin_email");
+
+        setShowLogoutConfirm(false);
+        navigate("/admin-login", { replace: true });
+
+        return;
+    }
 
     try {
 
@@ -103,12 +138,7 @@ const handleLogout = async () => {
             });
 
             if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-
-                console.error(
-                    "Logout failed:",
-                    errorData.detail || response.statusText
-                );
+                console.error("Employee logout failed:", response.status);
             }
         }
 
@@ -126,50 +156,65 @@ const handleLogout = async () => {
 };
 
     // Fetch attendance records from FastAPI
-    const fetchAttendance = useCallback(async () => {
-        const token = sessionStorage.getItem("access_token");
+    // Fetch attendance records from FastAPI.
+const fetchAttendance = useCallback(async () => {
 
-        if (!token) {
-            navigate("/login", { replace: true });
+    if (!token) {
+        navigate("/login", { replace: true });
+        return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+
+        const response = await fetch(
+            `${API_URL}/attendance?date=${selectedDate}`,
+            {
+                method: "GET",
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        const result = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+
+            if (isAdmin) {
+                sessionStorage.removeItem("admin_access_token");
+                sessionStorage.removeItem("admin_name");
+                sessionStorage.removeItem("admin_email");
+                navigate("/admin-login", { replace: true });
+            } else {
+                sessionStorage.removeItem("access_token");
+                navigate("/login", { replace: true });
+            }
+
             return;
         }
 
-        setLoading(true);
-        setError("");
-
-        try {
-            const response = await fetch(
-                `${API_URL}/attendance?date=${selectedDate}`,
-                {
-                    method: "GET",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+        if (!response.ok) {
+            throw new Error(
+                result.detail || "Unable to load attendance records."
             );
-
-            const result = await response.json();
-
-            if (response.status === 401) {
-                sessionStorage.removeItem("access_token");
-                navigate("/login", { replace: true });
-                return;
-            }
-
-            if (!response.ok) {
-                throw new Error(
-                    result.detail || "Unable to load attendance records."
-                );
-            }
-
-            setEmployees(result);
-
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
         }
-    }, [selectedDate, navigate]);
+
+        setEmployees(result);
+
+    } catch (err) {
+
+        setError(err.message || "Unable to load attendance.");
+
+    } finally {
+
+        setLoading(false);
+
+    }
+
+}, [token, isAdmin, selectedDate, navigate]);
 
     // Load attendance when page opens or date changes
     useEffect(() => {

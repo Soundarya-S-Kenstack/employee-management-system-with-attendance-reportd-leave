@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta, time
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
 from fastapi.responses import StreamingResponse
 
 from sqlalchemy.orm import Session
@@ -19,14 +21,69 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 from database import get_db
-from models import Employee, Attendance, Holiday
+from models import Employee, Attendance, Holiday, User, Admin, LeaveRequest
 
+from auth import (
+    verify_access_token,
+    verify_admin_access_token
+)
 
 router = APIRouter(
     prefix="/reports",
     tags=["Reports"]
 )
 
+# --------------------------------------------------
+# REPORT AUTHENTICATION
+# --------------------------------------------------
+
+security = HTTPBearer()
+
+
+def get_current_account(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    token = credentials.credentials
+
+    # Check administrator token
+    admin_id = verify_admin_access_token(token)
+
+    if admin_id is not None:
+
+        admin = db.query(Admin).filter(
+            Admin.admin_id == admin_id
+        ).first()
+
+        if not admin:
+            raise HTTPException(
+                status_code=401,
+                detail="Admin account not found."
+            )
+
+        return admin
+
+    # Check employee token
+    user_id = verify_access_token(token)
+
+    if user_id is not None:
+
+        user = db.query(User).filter(
+            User.user_id == user_id
+        ).first()
+
+        if not user:
+            raise HTTPException(
+                status_code=401,
+                detail="User account not found."
+            )
+
+        return user
+
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid or expired session. Please login again."
+    )
 
 ALLOWED_REPORTS = {
     "employee_overview",
@@ -37,7 +94,9 @@ ALLOWED_REPORTS = {
     "employee_status",
     "late_arrival",
     "absence",
-    "working_hours"
+    "working_hours",
+    "approved_leave",
+    "rejected_leave"
 }
 
 
@@ -191,8 +250,13 @@ def get_report_rows(
     to_date=None,
     department=None,
     employee_status=None,
-    attendance_status=None
+    attendance_status=None,
+    leave_status=None
 ):
+
+    # --------------------------------------------------
+    # VALIDATE REPORT TYPE
+    # --------------------------------------------------
 
     if report_type not in ALLOWED_REPORTS:
 
@@ -202,7 +266,89 @@ def get_report_rows(
         )
 
     # --------------------------------------------------
-    # EMPLOYEE REPORTS
+    # APPROVED AND REJECTED LEAVE REPORTS
+    # --------------------------------------------------
+
+    if report_type in {"approved_leave", "rejected_leave"}:
+
+        query = (
+            db.query(LeaveRequest, Employee)
+            .join(
+                Employee,
+                LeaveRequest.employee_id == Employee.employee_id
+            )
+            .filter(
+                Employee.is_deleted.is_(False)
+            )
+        )
+
+        # Select the required leave status
+        if report_type == "approved_leave":
+            selected_status = "Approved"
+        else:
+            selected_status = "Rejected"
+
+        query = query.filter(
+            LeaveRequest.status == selected_status
+        )
+
+        # Optional leave status filter
+        if leave_status:
+            query = query.filter(
+                LeaveRequest.status == leave_status
+            )
+
+        # Department filter
+        if department:
+            query = query.filter(
+                Employee.department.ilike(
+                    f"%{department}%"
+                )
+            )
+
+        # Date filters
+        if from_date:
+            query = query.filter(
+                LeaveRequest.end_date >= from_date
+            )
+
+        if to_date:
+            query = query.filter(
+                LeaveRequest.start_date <= to_date
+            )
+
+        records = query.order_by(
+            LeaveRequest.created_at.desc()
+        ).all()
+
+        rows = []
+
+        for leave, employee in records:
+
+            rows.append({
+                "leave_id": leave.leave_id,
+                "employee_id": employee.employee_id,
+                "employee_name": employee.full_name,
+                "employee_email": employee.email,
+                "department": employee.department,
+                "designation": employee.designation,
+                "from_date": to_string(leave.start_date),
+                "to_date": to_string(leave.end_date),
+                "reason": leave.reason,
+                "leave_status": leave.status,
+                "rejection_reason": getattr(
+                    leave,
+                    "rejection_reason",
+                    None
+                ) or "-",
+                "reviewed_at": to_string(leave.reviewed_at),
+                "requested_at": to_string(leave.created_at)
+            })
+
+        return rows
+
+    # --------------------------------------------------
+    # EXISTING EMPLOYEE REPORTS
     # --------------------------------------------------
 
     employee_reports = {
@@ -232,7 +378,6 @@ def get_report_rows(
                 Employee.status == employee_status
             )
 
-        # Date filters apply to employee joining dates
         if from_date:
 
             query = query.filter(
@@ -248,10 +393,6 @@ def get_report_rows(
         employees = query.order_by(
             Employee.employee_id.desc()
         ).all()
-
-        # --------------------------------------------------
-        # DEPARTMENT-WISE REPORT
-        # --------------------------------------------------
 
         if report_type == "department_wise":
 
@@ -275,18 +416,11 @@ def get_report_rows(
                 department_data[name]["total_employees"] += 1
 
                 if employee.status == "Active":
-
                     department_data[name]["active_employees"] += 1
-
                 else:
-
                     department_data[name]["inactive_employees"] += 1
 
             return list(department_data.values())
-
-        # --------------------------------------------------
-        # EMPLOYEE OVERVIEW, JOINING AND STATUS REPORTS
-        # --------------------------------------------------
 
         return [
             {
@@ -303,7 +437,6 @@ def get_report_rows(
             }
             for employee in employees
         ]
-
 
     # --------------------------------------------------
     # ATTENDANCE REPORTS
@@ -567,7 +700,8 @@ def get_report_data(
     department: str = None,
     employee_status: str = None,
     attendance_status: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_account=Depends(get_current_account)
 ):
 
     if from_date and to_date and from_date > to_date:
@@ -607,7 +741,8 @@ def export_report(
     department: str = None,
     employee_status: str = None,
     attendance_status: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_account=Depends(get_current_account)
 ):
 
     if format not in {"pdf", "xlsx", "csv"}:
