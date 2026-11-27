@@ -1,45 +1,94 @@
 # Employee Management System (EMS)
 
-A full-stack Employee Management System designed to simplify employee information management through a modern web interface, secure authentication, and database integration.
+A full-stack Employee Management System developed to simplify employee administration, attendance tracking, leave management, and report generation through a modern web interface.
 
 ## 🚀 Project Overview
 
-The Employee Management System (EMS) is a web application developed to manage employee-related information efficiently.
+The Employee Management System (EMS) is a web-based application built using React.js, Python FastAPI, and PostgreSQL.
 
-The application provides user registration and login functionality, allowing registered users to authenticate before accessing the system. It uses a React frontend, Python FastAPI backend, and PostgreSQL database to handle application data.
+It provides separate access for administrators and employees. Administrators can manage employee records, monitor attendance, review leave requests, and generate reports. Employees can access their dashboard, view attendance, manage their profiles, and apply for leave.
 
 ## ✨ Key Features
 
-### 🔐 User Authentication
-- User registration with input validation.
-- Secure login using email and password.
-- Password hashing before storing credentials.
+### 🔐 Authentication and Authorization
+- User registration with form validation.
+- Separate Admin and Employee login.
+- Secure password hashing using Argon2.
 - Duplicate email verification during registration.
 - JWT-based authentication.
-- Logout functionality.
+- Protected routes based on user roles.
+- Secure logout functionality.
 
 ### 👨‍💼 Employee Management
-Designed to organize employee information, including:
+- Add new employee records.
+- View employee details.
+- Edit employee information.
+- Manage employee ID, name, official email, and contact number.
+- Maintain department and designation details.
+- Track joining dates.
+- Manage Active and Inactive employee statuses.
 
-- Employee ID
-- Employee Name
-- Official Email
-- Contact Number
-- Department
-- Designation
-- Joining Date
-- Employment Status (Active/Inactive)
+### 📊 Admin Dashboard
+- Overview of employee information.
+- Employee statistics.
+- Attendance monitoring.
+- Quick access to employee management modules.
+- Administrative navigation and controls.
+
+### 🕒 Attendance Management
+- Employee check-in and check-out.
+- Daily attendance tracking.
+- Present, Absent, Late, and Half Day status.
+- Attendance history.
+- Working hours calculation.
+- Holiday management.
+- Admin attendance monitoring.
+
+### 🏖️ Leave Management
+- Employees can submit leave requests with dates and reasons.
+- Annual paid leave entitlement of 12 days per employee.
+- Automatic calculation of leave days, excluding weekends and configured holidays.
+- Track total leave, leave taken, pending requests, and remaining balance.
+- Employees can view their leave request history and approval status.
+- Administrators can view all employee leave requests.
+- Admins can approve or reject leave requests.
+- Rejection reasons are displayed to employees.
+- Approved leave records are considered in leave balance calculations.
+
+### 📑 Reports and Data Export
+Generate reports using date ranges and available filters.
+
+Supported reports:
+- Employee Overview
+- Department-wise Report
+- Daily Attendance Report
+- Monthly Attendance Report
+- Joining Report
+- Employee Status Report
+- Late Arrival Report
+- Absence Report
+- Working Hours Report
+- Approved Leave Report
+- Rejected Leave Report
+
+Export reports in:
+- PDF
+- Excel (XLSX)
+- CSV
+
+### 👤 Employee Portal
+- Employee dashboard.
+- View attendance information.
+- View and update profile details.
+- Apply for leave.
+- Track leave balance and request status.
+- View administrator responses to leave requests.
 
 ### 🗄️ Database Management
 - PostgreSQL database integration.
-- Structured database tables for storing user and employee information.
-- Database connectivity through SQLAlchemy.
-
-### 🎨 User Interface
-- React-based frontend.
-- Registration and login pages.
-- Form validation and user-friendly error messages.
-- Responsive interface.
+- Structured tables for users, administrators, employees, attendance, holidays, and leave requests.
+- SQLAlchemy ORM for database operations.
+- Relational database design with foreign key relationships.
 
 ## 🛠️ Technologies Used
 
@@ -53,40 +102,60 @@ Designed to organize employee information, including:
 | FastAPI | REST API development |
 | PostgreSQL | Database management |
 | SQLAlchemy | Database interaction |
-| JWT | Authentication |
+| JWT | Authentication and authorization |
 | Argon2 / pwdlib | Password hashing |
 | Uvicorn | ASGI server |
+| Chart.js | Dashboard charts |
+| React Router | Frontend navigation |
+| ReportLab | PDF report generation |
+| OpenPyXL | Excel report generation |
 
 ## 📂 Project Structure
-
-The project is organized into frontend and backend modules.
 
 ```text
 soundarya-s-employee-management-system/
 │
 ├── frontend/
+│   ├── public/
 │   ├── src/
 │   │   ├── components/
-│   │   ├── pages/
+│   │   │   ├── AddEmployee.jsx
+│   │   │   ├── AdminLogin.jsx
+│   │   │   ├── Attendance.jsx
+│   │   │   ├── Dashboard.jsx
+│   │   │   ├── EditEmployee.jsx
+│   │   │   ├── EmployeeManagement.jsx
+│   │   │   ├── EmployeeSidebar.jsx
+│   │   │   ├── LeaveManagement.jsx
+│   │   │   ├── Login.jsx
+│   │   │   ├── Reports.jsx
+│   │   │   ├── UserAttendance.jsx
+│   │   │   ├── UserDashboard.jsx
+│   │   │   ├── UserLeave.jsx
+│   │   │   └── UserProfile.jsx
+│   │   │
 │   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── public/
+│   │   └── App.css
+│   │
 │   ├── package.json
 │   └── index.html
 │
 ├── backend/
+│   ├── routers/
+│   │   └── reports.py
 │   ├── main.py
 │   ├── database.py
 │   ├── models.py
 │   ├── schemas.py
 │   ├── auth.py
+│   ├── create_admin.py
 │   └── requirements.txt
 │
 ├── .gitignore
 └── README.md
 ```
 
-*Note: Adjust the folder and file names above to match your actual project structure.*
+*Note: This structure highlights the main project files. Additional files may exist in the actual project.*
 
 ## 💻 Getting Started
 
@@ -95,51 +164,63 @@ Follow these steps to run the application locally.
 ### Prerequisites
 
 - Node.js and npm
-- Python
+- Python 3
 - PostgreSQL
 - Git
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/Soundarya-S-Kenstack/employee-management-system.git
+git clone https://github.com/Soundarya-S-Kenstack/employee-management-system-with-attendance-reportd-leave.git
 ```
 
 ### 2. Navigate to the Project Directory
 
 ```bash
-cd employee-management-system
+cd employee-management-system-with-attendance-reportd-leave
 ```
 
-### 3. Set Up the Backend
+### 3. Set Up the PostgreSQL Database
 
-Navigate to your backend directory:
+- Install and start PostgreSQL.
+- Create the required database and schema.
+- Configure the database connection in your backend `.env` file.
+- Ensure the required database tables are created.
+
+### 4. Set Up the Backend
+
+Navigate to the backend directory:
 
 ```bash
 cd backend
 ```
 
-Create a Python virtual environment:
+Create a virtual environment:
 
 ```bash
 python -m venv venv
 ```
 
-Activate the environment on Windows:
+Activate it on Windows:
 
 ```powershell
 venv\Scripts\activate
 ```
 
-Install the required dependencies:
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Configure your environment variables in a `.env` file with your PostgreSQL connection details and JWT secret.
+Configure your backend `.env` file with the required values:
 
-Start the FastAPI development server:
+```env
+DATABASE_URL=your_postgresql_connection_string
+SECRET_KEY=your_secure_jwt_secret
+```
+
+Start the FastAPI server:
 
 ```bash
 python -m uvicorn main:app --reload
@@ -147,17 +228,13 @@ python -m uvicorn main:app --reload
 
 Backend URL:
 
-```text
 http://127.0.0.1:8000
-```
 
 API documentation:
 
-```text
 http://127.0.0.1:8000/docs
-```
 
-### 4. Set Up the Frontend
+### 5. Set Up the Frontend
 
 Open another terminal and navigate to the frontend directory:
 
@@ -179,13 +256,13 @@ npm run dev
 
 Open the local URL displayed in your terminal, usually:
 
-```text
 http://localhost:5173
-```
 
 ## 🔒 Security Considerations
 
-- Passwords should be stored as secure hashes rather than plain text.
-- JWT secrets and database credentials should be stored in environment variables.
-- Environment files must not be committed to GitHub.
-- Authentication should be validated by the backend before protected resources are accessed.
+- Passwords are stored as secure hashes rather than plain text.
+- JWT secrets and database credentials are maintained using environment variables.
+- Environment files are excluded from Git commits.
+- Backend authentication protects restricted API endpoints.
+- Administrator and employee access are handled separately.
+- Protected frontend routes help prevent unauthorized navigation.
